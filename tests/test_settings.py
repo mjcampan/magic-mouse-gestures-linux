@@ -230,6 +230,18 @@ class ConfiguratorNameSourceTest(unittest.TestCase):
         self.assertNotIn("get_string", called)
         self.assertIn("gesture_name", called)
 
+    def test_add_gesture_dialog_offers_all_three_kinds_as_visible_buttons(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        dialog = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_add_gesture"
+        )
+        text = ast.unparse(dialog)
+        for literal in ("'Double tap'", "'Triple tap'", "'Swipe'"):
+            self.assertIn(literal, text)
+        self.assertIn("Gtk.ToggleButton", text)
+
 
 class ConfiguratorRestartButtonTest(unittest.TestCase):
     """The status page offers a Restart button for the user service."""
