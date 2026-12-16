@@ -450,6 +450,46 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(settings.tuning["swipe_min_fingers"], 3.0)
 
 
+class BrokenConfigTest(unittest.TestCase):
+    """The configurator must open even when the file the daemon rejects is there."""
+
+    def test_invalid_config_falls_back_to_defaults_with_the_error(self):
+        from mmgest.settings import load_or_defaults
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.toml"
+            path.write_text('[actions]\ntriple_tap_0 = "125:1 125:0"\n')
+            settings, error = load_or_defaults(path)
+        self.assertEqual(settings.actions["double_tap_1"], "125:1 125:0")
+        self.assertIsNotNone(error)
+        self.assertIn("triple_tap_0", error)
+
+    def test_valid_and_missing_configs_report_no_error(self):
+        from mmgest.settings import load_or_defaults
+
+        settings, error = load_or_defaults(Path("/nonexistent/config.toml"))
+        self.assertIsNone(error)
+        self.assertEqual(settings.actions["double_tap_1"], "125:1 125:0")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.toml"
+            save(path, defaults())
+            settings, error = load_or_defaults(path)
+        self.assertIsNone(error)
+        self.assertEqual(settings.actions["double_tap_1"], "125:1 125:0")
+
+    def test_window_uses_the_fallback_and_reports_the_error(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        init = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "__init__"
+            and "self.path = config_path()" in ast.unparse(node)
+        )
+        text = ast.unparse(init)
+        self.assertIn("load_or_defaults", text)
+        self.assertIn("_report_load_error", text)
+
+
 class MetadataTest(unittest.TestCase):
     def test_every_range_has_a_knob_and_vice_versa(self):
         names = {knob.name for knob in KNOBS}

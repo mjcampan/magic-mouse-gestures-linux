@@ -40,6 +40,7 @@ from .settings import (  # noqa: E402
     gesture_title,
     list_backups,
     pretty,
+    load_or_defaults,
     load_settings,
     restore,
     save,
@@ -221,7 +222,9 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
         super().__init__(application=application, title="Magic Mouse")
         self.set_default_size(820, 720)
         self.path = config_path()
-        self.settings: Settings = load_settings(self.path if self.path.exists() else None)
+        self.settings, self._load_error = load_or_defaults(
+            self.path if self.path.exists() else None
+        )
         self._dirty = False
         self._calibration_thread: threading.Thread | None = None
         self._calibration_stop = threading.Event()
@@ -277,6 +280,14 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
         self.refresh_gestures()
         self.refresh_tuning()
         self.refresh_status()
+        if self._load_error:
+            # Tell the user why their bindings look like defaults before they touch
+            # anything, instead of failing while the window is being built.
+            GLib.idle_add(self._report_load_error)
+
+    def _report_load_error(self) -> bool:
+        self._ask(T("Invalid configuration"), self._load_error or "", lambda: None)
+        return False
 
     # -- helper widgets ---------------------------------------------------
 
