@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Launcher for the Magic Mouse configurator (usable from a symlink in ~/.local/bin).
+set -euo pipefail
+
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+export PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m mmgest.app "$@"

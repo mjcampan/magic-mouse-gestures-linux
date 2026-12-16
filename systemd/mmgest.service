@@ -1,0 +1,19 @@
+[Unit]
+Description=Apple Magic Mouse gestures for GNOME/Wayland
+Documentation=file:README.md
+After=graphical-session.target ydotool.service
+Wants=ydotool.service
+PartOf=graphical-session.target
+# No start limit: a Bluetooth reconnect must always be picked up, at the cost of
+# a retry every RestartSec while the mouse is switched off.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/.local/bin/mmgest
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

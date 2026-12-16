@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Magic Mouse
+GenericName=Mouse Gesture Settings
+Comment=Gestures, sensitivity and live calibration for the Apple Magic Mouse
+Exec=mmgest-config
+TryExec=mmgest-config
+Icon=org.mmgest.MmgestConfig
+Terminal=false
+Categories=Settings;HardwareSettings;GTK;
+Keywords=mouse;gesture;magic;trackpad;calibrate;
+StartupNotify=true

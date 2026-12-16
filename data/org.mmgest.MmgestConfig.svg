@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Magic Mouse gestures</title>
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6f5f4"/>
+      <stop offset="1" stop-color="#c8c6c4"/>
+    </linearGradient>
+  </defs>
+  <!-- mouse silhouette -->
+  <path d="M64 14c-22 0-38 15-38 36v28c0 21 16 36 38 36s38-15 38-36V50c0-21-16-36-38-36z"
+        fill="url(#body)" stroke="#5e5c64" stroke-width="4"/>
+  <path d="M64 16v42" stroke="#9a9996" stroke-width="3" stroke-linecap="round"/>
+  <!-- swipe hint: three fingers moving left -->
+  <g stroke="#1c71d8" stroke-width="5" stroke-linecap="round" fill="none">
+    <path d="M84 62h-22"/>
+    <path d="M70 54l-10 8 10 8"/>
+  </g>
+  <g stroke="#3584e4" stroke-width="5" stroke-linecap="round" opacity="0.65">
+    <path d="M84 78h-18"/>
+    <path d="M74 71l-9 7 9 7"/>
+  </g>
+  <circle cx="92" cy="62" r="5" fill="#1c71d8"/>
+  <circle cx="92" cy="78" r="5" fill="#3584e4" opacity="0.65"/>
+</svg>

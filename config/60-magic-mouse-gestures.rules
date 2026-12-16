@@ -1,0 +1,20 @@
+# Magic Mouse gesture daemon.
+#
+# This file must stay numbered before 73-seat-late.rules: that rule is the only
+# place that runs the uaccess builtin, and it is what turns the tags below into
+# ACLs for the user of the active seat.
+#
+# 1. Read access to Apple Magic Mouse touch surfaces only, scoped by product id:
+#    030d Magic Mouse 1 (USB/Bluetooth), 0269 Magic Mouse 2 (USB 05ac / Bluetooth
+#    004c), 0323 Magic Mouse 2 USB-C. Trackpads (030e, 0265, 0324) stay excluded.
+SUBSYSTEM=="input", ENV{ID_INPUT_MOUSE}=="1", ATTRS{id/vendor}=="05ac", ATTRS{id/product}=="030d", TAG+="uaccess"
+SUBSYSTEM=="input", ENV{ID_INPUT_MOUSE}=="1", ATTRS{id/vendor}=="05ac", ATTRS{id/product}=="0269", TAG+="uaccess"
+SUBSYSTEM=="input", ENV{ID_INPUT_MOUSE}=="1", ATTRS{id/vendor}=="05ac", ATTRS{id/product}=="0323", TAG+="uaccess"
+SUBSYSTEM=="input", ENV{ID_INPUT_MOUSE}=="1", ATTRS{id/vendor}=="004c", ATTRS{id/product}=="0269", TAG+="uaccess"
+SUBSYSTEM=="input", ENV{ID_INPUT_MOUSE}=="1", ATTRS{id/vendor}=="004c", ATTRS{id/product}=="0323", TAG+="uaccess"
+
+# 2. Write access to /dev/uinput, needed by ydotoold running as a user service.
+#    The uaccess builtin falls back to the default seat, so it works for this
+#    seatless misc device, and it avoids adding the user to group input (which
+#    would grant read access to every input device, keyboards included).
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess"

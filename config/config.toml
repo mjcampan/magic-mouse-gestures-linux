@@ -1,0 +1,88 @@
+# Magic Mouse gestures — user configuration
+#
+# Install path: ~/.config/magic-mouse-gestures/config.toml
+# After editing:  systemctl --user restart mmgest.service
+# Live diagnosis: mmgest --debug --dry-run
+#
+# Anything you leave out keeps its built-in default, so a two-line file is valid.
+
+[device]
+# Any Apple Magic Mouse is detected automatically: Apple USB vendor id 05ac
+# (Magic Mouse 1st gen 05ac:030d) and Apple Bluetooth company id 004c
+# (Magic Mouse 2 004c:0269 and later). Uncomment both lines only to pin one
+# model; an Apple keyboard or trackpad is never picked.
+# vendor = 0x05ac
+# product = 0x030d
+# Delay between synthetic key events, in milliseconds. Raise if an application
+# misses the shortcut (some apps need 20-30 ms between press and release).
+key_delay_ms = 12
+
+[tuning]
+# --- what counts as a tap ---------------------------------------------------
+# A tap is a contact shorter than tap_max_ms that travelled less than
+# tap_max_travel (fraction of the surface). Raise tap_max_travel if taps get
+# dropped; lower it if a small movement is read as a tap.
+tap_max_ms = 220
+tap_max_travel = 0.035
+# Maximum pause between the two taps of a double tap. Raise it if your double
+# taps are slow; lower it if two separate taps open something by accident.
+double_tap_gap_ms = 400
+# Contacts lifting within this window are one tap (both fingers of a two-finger
+# tap), not two separate taps.
+tap_group_ms = 60
+# With fingers on the surface the driver reports continuously (measured: no gap
+# above 203 ms), so a longer silence means an UP was lost - the engine drops its
+# tracked contacts instead of staying stuck forever.
+contact_timeout_ms = 2000
+
+# --- how many fingers a swipe needs ----------------------------------------
+# THE finger count for swipes. With 3, a gesture is named swipe_3_left and so on;
+# with 2 it is swipe_2_left, which you then bind in [actions] below. Four fingers
+# works too, but the surface is small.
+swipe_min_fingers = 3
+# How far the finger centroid must travel (fraction of the surface) before a
+# swipe fires. Lower it if swipes feel unresponsive, raise it if they fire during
+# ordinary scrolling.
+swipe_threshold = 0.15
+# How much the dominant axis must beat the other one (1.4 = 40% margin), so a
+# diagonal movement does not become a horizontal swipe.
+swipe_axis_ratio = 1.4
+# All fingers of a swipe must land within this window, so a two-finger scroll
+# that a third finger brushes never turns into a swipe.
+swipe_arm_window_ms = 120
+
+[actions]
+# Every gesture name is `double_tap_<fingers>` or
+# `swipe_<fingers>_<left|right|up|down>`, so changing the finger count is just a
+# matter of binding the right name:
+#
+#   swipe_min_fingers = 2   ->  swipe_2_left, swipe_2_right, swipe_2_up, swipe_2_down
+#   swipe_min_fingers = 4   ->  swipe_4_left, ...
+#   double_tap_3            ->  a three-finger double tap (recognised as-is)
+#
+# An empty string means "recognised, but do nothing".
+#
+# Keys are space-separated Linux input-event codes in ydotool's `code:pressed`
+# form (see /usr/include/linux/input-event-codes.h):
+#   125 = KEY_LEFTMETA (Super)      30 = KEY_A        32 = KEY_D
+#   104 = KEY_PAGEUP               109 = KEY_PAGEDOWN
+#   105 = KEY_LEFT                 106 = KEY_RIGHT    115 = KEY_VOLUMEUP
+#    29 = KEY_LEFTCTRL              20 = KEY_T
+# Example: browser back/forward on vertical swipes would be "105:1 105:0".
+
+# GNOME overview (Super)
+double_tap_1 = "125:1 125:0"
+# GNOME application grid (Super+A)
+double_tap_2 = "125:1 30:1 30:0 125:0"
+# Previous workspace (Super+Page_Up)
+swipe_3_right = "125:1 104:1 104:0 125:0"
+# Next workspace (Super+Page_Down)
+swipe_3_left = "125:1 109:1 109:0 125:0"
+
+# Vertical swipes are recognised but unbound on purpose: a stray third contact
+# during a two-finger scroll can produce one, and binding it to a desktop action
+# makes an accidental scroll change your workspace. Examples if you want them:
+#   swipe_3_down = "125:1 32:1 32:0 125:0"   # Super+D: show desktop
+#   swipe_3_up   = "125:1 125:0"             # Super: overview
+swipe_3_up = ""
+swipe_3_down = ""
