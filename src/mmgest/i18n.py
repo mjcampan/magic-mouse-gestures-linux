@@ -111,6 +111,10 @@ CATALOG_ES: dict[str, str] = {
     "Saved and the daemon restarted (backup: {name})":
         "Guardado y el daemon se reinició (copia: {name})",
     "Saved, but the daemon did not restart": "Se guardó, pero el daemon no se reinició",
+    "Restart": "Reiniciar",
+    "Restart mmgest.service": "Reiniciar mmgest.service",
+    "Daemon restarted": "Daemon reiniciado",
+    "The daemon did not restart": "El daemon no se reinició",
     "Reset every value?": "¿Volver todo a los valores por defecto?",
     "Thresholds and bindings return to their defaults.":
         "Los umbrales y las asignaciones vuelven a sus valores por defecto.",
