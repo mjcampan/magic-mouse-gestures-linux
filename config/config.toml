@@ -52,13 +52,19 @@ swipe_axis_ratio = 1.4
 swipe_arm_window_ms = 120
 
 [actions]
-# Every gesture name is `double_tap_<fingers>` or
+# Every gesture name is `double_tap_<fingers>`, `triple_tap_<fingers>` or
 # `swipe_<fingers>_<left|right|up|down>`, so changing the finger count is just a
 # matter of binding the right name:
 #
 #   swipe_min_fingers = 2   ->  swipe_2_left, swipe_2_right, swipe_2_up, swipe_2_down
 #   swipe_min_fingers = 4   ->  swipe_4_left, ...
 #   double_tap_3            ->  a three-finger double tap (recognised as-is)
+#   triple_tap_1            ->  three one-finger taps (three taps, same finger)
+#
+# A `triple_tap_<fingers>` binding is what switches on triple-tap detection for
+# that finger count: for those the `double_tap` fires when the gap expires without
+# a third tap. Leave `triple_tap_<fingers>` out or empty and double taps stay
+# instant.
 #
 # An empty string means "recognised, but do nothing".
 #

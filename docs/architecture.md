@@ -141,7 +141,15 @@ Taps are grouped per touch sequence:
   (default 400 ms). A resting finger or a finger that lands later cannot turn a
   one-finger tap into a two-finger tap: the previous group must be over before the
   next group starts.
-- Single taps do not emit anything (only `double_tap_*` actions exist).
+- A third group of the same finger count, still inside `double_tap_gap_ms`, turns
+  the chain into `triple_tap_N` and no `double_tap_N` fires. The engine only waits
+  for that third tap on finger counts with a bound `triple_tap_N`
+  (`Config.triple_tap_counts`); for those the `double_tap_N` is emitted by
+  `GestureEngine.tick(now)` once the window expires. The reader drives that tick
+  from a 50 ms `select` timeout while the device is idle, translating the
+  monotonic clock into the kernel event clock with the offset learned from the
+  last event.
+- Single taps do not emit anything.
 
 ### Swipes
 
@@ -166,7 +174,7 @@ because the contact count drops below `swipe_min_fingers`.
 ### Action names
 
 `Config.load` validates every `[actions]` key against
-`^(?:double_tap_(?:[1-9]|10)|swipe_(?:[1-9]|10)_(?:left|right|up|down))$`.
+`^(?:(?:double|triple)_tap_(?:[1-9]|10)|swipe_(?:[1-9]|10)_(?:left|right|up|down))$`.
 Changing `swipe_min_fingers` changes the gesture names the engine emits; only the
 binding with the matching finger count will fire.
 
