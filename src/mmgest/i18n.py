@@ -65,6 +65,11 @@ CATALOG_ES: dict[str, str] = {
         "Los modificadores se capturan mientras los mantenés apretados. Esc cancela.",
     "Press the key combination now…": "Presioná la combinación de teclas…",
     "{name} has no input-event code yet": "Todavía no hay código de entrada para {name}",
+    "GNOME grabs Super combinations such as Super+A before the window sees them, "
+    "so choose those here.":
+        "GNOME se queda con las combinaciones con Super como Super+A antes de que "
+        "la ventana las reciba, así que elegilas acá.",
+    "Use this combination": "Usar esta combinación",
     # -- sensitivity page ------------------------------------------------
     "Ranges, defaults and hints come from the daemon's own limits. Use Calibrate "
     "to see the effect on your hardware.":

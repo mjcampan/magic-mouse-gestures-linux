@@ -27,6 +27,7 @@ from .reader import DeviceNotFound, TouchReader, find_device  # noqa: E402
 from .settings import (  # noqa: E402
     DIRECTIONS,
     KINDS,
+    KEY_CODES,
     KNOBS,
     MODIFIER_ORDER,
     Settings,
@@ -38,6 +39,7 @@ from .settings import (  # noqa: E402
     gesture_names,
     gesture_title,
     list_backups,
+    pretty,
     load_settings,
     restore,
     save,
@@ -110,9 +112,10 @@ class KeyCaptureDialog(Adw.Window):
 
     def __init__(self, parent, title: str, on_captured):
         super().__init__(transient_for=parent, modal=True, title=title)
-        self.set_default_size(420, 180)
         self._on_captured = on_captured
         self._modifiers: list[str] = []
+
+        self.set_default_size(440, 340)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.set_margin_top(24)
@@ -127,6 +130,38 @@ class KeyCaptureDialog(Adw.Window):
         self._hint.add_css_class("dim-label")
         box.append(self._label)
         box.append(self._hint)
+        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        # The compositor swallows its own shortcuts (Super+A opens the app grid),
+        # so those combinations never reach this window: offer a picker instead.
+        picker_hint = Gtk.Label(
+            label=T(
+                "GNOME grabs Super combinations such as Super+A before the window "
+                "sees them, so choose those here."
+            )
+        )
+        picker_hint.set_wrap(True)
+        picker_hint.add_css_class("dim-label")
+        box.append(picker_hint)
+        modifier_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        modifier_row.set_halign(Gtk.Align.CENTER)
+        self._modifier_buttons: dict[str, Gtk.ToggleButton] = {}
+        for name in MODIFIER_ORDER:
+            button = Gtk.ToggleButton(label=pretty(name))
+            modifier_row.append(button)
+            self._modifier_buttons[name] = button
+        box.append(modifier_row)
+        choice_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._key_names = sorted(KEY_CODES, key=lambda name: pretty(name).lower())
+        self._key_choice = Gtk.DropDown.new_from_strings(
+            [pretty(name) for name in self._key_names]
+        )
+        self._key_choice.set_hexpand(True)
+        use_button = Gtk.Button(label=T("Use this combination"))
+        use_button.add_css_class("suggested-action")
+        use_button.connect("clicked", self._on_use_choice)
+        choice_row.append(self._key_choice)
+        choice_row.append(use_button)
+        box.append(choice_row)
         self.set_content(box)
 
         controller = Gtk.EventControllerKey()
@@ -163,6 +198,21 @@ class KeyCaptureDialog(Adw.Window):
         self._on_captured(spec)
         self.close()
         return True
+
+    def _on_use_choice(self, *_args) -> None:
+        """Build the combination from the picker, for keys GNOME intercepts."""
+        modifiers = [
+            name for name, button in self._modifier_buttons.items()
+            if button.get_active()
+        ]
+        key = self._key_names[self._key_choice.get_selected()]
+        try:
+            spec = to_key_spec(modifiers, key)
+        except ValueError as error:
+            self._hint.set_label(str(error))
+            return
+        self._on_captured(spec)
+        self.close()
 
 
 class ConfiguratorWindow(Adw.ApplicationWindow):
