@@ -243,6 +243,39 @@ class ConfiguratorNameSourceTest(unittest.TestCase):
         self.assertIn("Gtk.ToggleButton", text)
 
 
+class SignalHandlerArityTest(unittest.TestCase):
+    """GTK passes the emitting widget to a `clicked` handler."""
+
+    def test_every_clicked_handler_accepts_the_emitting_widget(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+        }
+        checked = 0
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "connect" and len(node.args) >= 2):
+                continue
+            signal, handler = node.args[0], node.args[1]
+            if not (isinstance(signal, ast.Constant) and signal.value == "clicked"):
+                continue
+            target = handler
+            # a lambda ignores or names its own parameters, so only check methods
+            if not (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+                    and target.value.id == "self"):
+                continue
+            method = methods.get(target.attr)
+            self.assertIsNotNone(method, f"unknown handler {target.attr}")
+            takes_widget = method.args.vararg is not None or any(
+                arg.arg != "self" for arg in method.args.args
+            )
+            self.assertTrue(takes_widget, f"{target.attr} cannot receive the clicked widget")
+            checked += 1
+        self.assertGreater(checked, 0)
+
+
 class ConfiguratorRestartButtonTest(unittest.TestCase):
     """The status page offers a Restart button for the user service."""
 
