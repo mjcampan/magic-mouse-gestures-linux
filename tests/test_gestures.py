@@ -97,6 +97,75 @@ class DoubleTapTest(EngineTest):
         self.assertEqual(self.feed(events + second), ["double_tap_3"])
 
 
+class TripleTapTest(EngineTest):
+    """S4-S5: a third tap chains into triple_tap, only for bound finger counts."""
+
+    def setUp(self):
+        self.engine = GestureEngine(Tuning(), triple_taps={1})
+        self.gestures = []
+
+    def three_taps(self, fingers=1, gap=0.25):
+        first, end1 = tap(fingers, 0.0)
+        second, end2 = tap(fingers, end1 + gap)
+        third, end3 = tap(fingers, end2 + gap)
+        return first + second + third, (end1, end2, end3)
+
+    def test_three_taps_emit_triple_tap_without_the_double_tap(self):
+        events, _ = self.three_taps()
+        self.assertEqual(self.feed(events), ["triple_tap_1"])
+
+    def test_a_third_tap_inside_the_window_never_fires_the_double_tap(self):
+        events, _ = self.three_taps()
+        self.feed(events)
+        self.assertEqual(self.kinds(), ["triple_tap_1"])
+
+    def test_the_double_tap_fires_when_the_window_expires_without_a_third_tap(self):
+        first, end1 = tap(1, 0.0)
+        second, end2 = tap(1, end1 + 0.25)
+        self.assertEqual(self.feed(first + second), [])
+        self.assertEqual(
+            [g.kind for g in self.engine.tick(end2 + (Tuning().double_tap_gap_ms / 1000.0) + 0.02)],
+            ["double_tap_1"],
+        )
+        self.assertEqual([g.kind for g in self.engine.tick(end2 + 5.0)], [])
+
+    def test_the_double_tap_stays_pending_inside_the_window(self):
+        first, end1 = tap(1, 0.0)
+        second, end2 = tap(1, end1 + 0.25)
+        self.feed(first + second)
+        self.assertEqual([g.kind for g in self.engine.tick(end2 + 0.1)], [])
+
+    def test_a_late_third_tap_does_not_complete_a_triple_tap(self):
+        first, end1 = tap(1, 0.0)
+        second, end2 = tap(1, end1 + 0.25)
+        late, _ = tap(1, end2 + 0.9)
+        self.feed(first + second)
+        self.assertEqual(self.feed(late), ["double_tap_1"])
+
+    def test_an_unbound_finger_count_keeps_the_immediate_double_tap(self):
+        engine = GestureEngine(Tuning(), triple_taps={2})
+        found = []
+        first, end1 = tap(1, 0.0)
+        second, _ = tap(1, end1 + 0.25)
+        for kind, slot, x, y, t in first + second:
+            found.extend(g.kind for g in engine.feed(ev(kind, slot, x, y, t)))
+        self.assertEqual(found, ["double_tap_1"])
+
+    def test_a_different_finger_count_ends_the_pending_double_tap(self):
+        first, end1 = tap(1, 0.0)
+        second, end2 = tap(1, end1 + 0.25)
+        other, _ = tap(2, end2 + 0.25)
+        self.assertEqual(self.feed(first + second), [])
+        self.assertEqual(self.feed(other), ["double_tap_1"])
+
+    def test_a_third_tap_of_another_finger_count_is_not_a_triple_tap(self):
+        first, end1 = tap(1, 0.0)
+        second, end2 = tap(2, end1 + 0.25)
+        third, _ = tap(1, end2 + 0.25)
+        self.feed(first + second + third)
+        self.assertEqual([g.kind for g in self.engine.tick(10.0)], [])
+
+
 class SwipeTest(EngineTest):
     def test_three_finger_swipe_left_goes_to_next_workspace(self):
         events, _ = swipe(3, 0.0, dx=-0.35)
