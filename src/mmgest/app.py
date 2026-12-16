@@ -633,6 +633,14 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
             entries.append(("Mouse", tf("invalid configuration: {error}", error=error)))
         for title, subtitle in entries:
             row = Adw.ActionRow(title=T(title), subtitle=subtitle)
+            if title == "Daemon":
+                # The daemon is a user service: a config edit or an update only
+                # takes effect after a restart, so give it its own button.
+                restart = Gtk.Button(label=T("Restart"))
+                restart.add_css_class("flat")
+                restart.set_tooltip_text(T("Restart mmgest.service"))
+                restart.connect("clicked", self._restart_daemon)
+                row.add_suffix(restart)
             self.status_box.add(row)
             self._status_rows.append(row)
         self.log_row.set_subtitle(service.journal_tail(service.UNIT, 15) or T("no log lines"))
@@ -642,6 +650,14 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
     def _on_page_changed(self, stack, _param) -> None:
         if stack.get_visible_child_name() == "status":
             self.refresh_status()
+
+    def _restart_daemon(self, *_args) -> None:
+        ok, detail = service.restart()
+        self.refresh_status()
+        if ok:
+            self._toast(T("Daemon restarted"))
+        else:
+            self._ask(T("The daemon did not restart"), detail, lambda: None)
 
     def _on_apply(self, _button) -> None:
         try:

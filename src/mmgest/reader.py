@@ -285,8 +285,10 @@ class TouchReader:
             if not readable:
                 self._dispatch(self._tick(), on_gesture)
                 continue
+            # python-evdev returns a generator over every pending event, and
+            # raises BlockingIOError only while iterating it with nothing left.
             try:
-                event = self.device.read()
+                for event in self.device.read():
+                    self._dispatch(self.handle(event), on_gesture)
             except BlockingIOError:
                 continue
-            self._dispatch(self.handle(event), on_gesture)
