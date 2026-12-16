@@ -25,6 +25,8 @@ from .gestures import DOWN, MOVE, UP, GestureEngine, Tuning  # noqa: E402
 from .i18n import T, language_name, tf  # noqa: E402
 from .reader import DeviceNotFound, TouchReader, find_device  # noqa: E402
 from .settings import (  # noqa: E402
+    DIRECTIONS,
+    KINDS,
     KNOBS,
     MODIFIER_ORDER,
     Settings,
@@ -32,6 +34,7 @@ from .settings import (  # noqa: E402
     describe,
     find_conflicts,
     gesture_hint,
+    gesture_name,
     gesture_names,
     gesture_title,
     list_backups,
@@ -333,18 +336,31 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
     def _add_gesture(self) -> None:
         dialog = Adw.MessageDialog(transient_for=self, heading=T("Add a gesture"))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        kind = Gtk.DropDown.new_from_strings([T("Double tap"), T("Swipe")])
+        # The dropdown labels are translated; the action name is built from the
+        # internal identifiers so a Spanish UI still writes swipe_3_left.
+        kind_labels = [T("Double tap"), T("Triple tap"), T("Swipe")]
+        kind = Gtk.DropDown.new_from_strings(kind_labels)
         fingers = Gtk.SpinButton.new_with_range(1, 6, 1)
         fingers.set_value(2)
-        directions = Gtk.DropDown.new_from_strings([T("left"), T("right"), T("up"), T("down")])
-        for widget, label in (
-            (kind, T("Kind")), (fingers, T("Fingers")), (directions, T("Direction"))
-        ):
+        directions = Gtk.DropDown.new_from_strings([T(name) for name in DIRECTIONS])
+        direction_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        direction_row.append(Gtk.Label(label=T("Direction"), xalign=0))
+        directions.set_hexpand(True)
+        direction_row.append(directions)
+        for widget, label in ((kind, T("Kind")), (fingers, T("Fingers"))):
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             row.append(Gtk.Label(label=label, xalign=0))
             widget.set_hexpand(True)
             row.append(widget)
             box.append(row)
+        box.append(direction_row)
+
+        def sync_direction_row(*_args):
+            chosen = KINDS[kind.get_selected()]
+            direction_row.set_visible(chosen == "swipe")
+
+        kind.connect("notify::selected", sync_direction_row)
+        sync_direction_row()
         box.set_margin_top(12)
         box.set_margin_bottom(12)
         box.set_margin_start(12)
@@ -358,10 +374,9 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
             if response != "accept":
                 return
             count = int(fingers.get_value())
-            if kind.get_selected() == 0:
-                name = f"double_tap_{count}"
-            else:
-                name = f"swipe_{count}_{directions.get_selected_item().get_string()}"
+            chosen = KINDS[kind.get_selected()]
+            direction = DIRECTIONS[directions.get_selected()] if chosen == "swipe" else None
+            name = gesture_name(chosen, count, direction)
             if name in self.settings.actions:
                 self._toast(tf("{title} already exists", title=gesture_title(name)))
                 return
