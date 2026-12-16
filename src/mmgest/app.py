@@ -333,7 +333,8 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
             tf("Pressed {keys}", keys=describe(spec)) if ok else tf("Failed: {detail}", detail=detail)
         )
 
-    def _add_gesture(self) -> None:
+    def _add_gesture(self, *_args) -> None:
+        # Connected to a GtkButton `clicked` signal, which passes the button.
         dialog = Adw.MessageDialog(transient_for=self, heading=T("Add a gesture"))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         # The labels are translated; the action name is built from the internal
