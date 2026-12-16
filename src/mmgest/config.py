@@ -16,12 +16,13 @@ MAGIC_MOUSE_PRODUCT = 0x030D
 # is 004c:0269. Any of them is accepted unless config pins vendor/product.
 MAGIC_MOUSE_VENDORS = (MAGIC_MOUSE_VENDOR, 0x004C)
 
-# An action name is what the engine can emit: a double tap with any finger count,
-# or a swipe with any finger count in one of four directions. Finger counts are
-# therefore rebindable: raise swipe_min_fingers and bind swipe_4_left, or bind
-# double_tap_3 for a three-finger double tap.
+# An action name is what the engine can emit: a double or triple tap with any
+# finger count, or a swipe with any finger count in one of four directions.
+# Finger counts are therefore rebindable: raise swipe_min_fingers and bind
+# swipe_4_left, or bind double_tap_3 for a three-finger double tap.
 ACTION_NAME = re.compile(
-    r"^(?:double_tap_(?:[1-9]|10)|swipe_(?:[1-9]|10)_(?:left|right|up|down))$"
+    r"^(?:(?:double|triple)_tap_(?:[1-9]|10)"
+    r"|swipe_(?:[1-9]|10)_(?:left|right|up|down))$"
 )
 KEY_TOKEN = re.compile(r"^\d+:[01]$")
 
@@ -74,6 +75,20 @@ DEFAULT_ACTIONS: dict[str, str] = {
 }
 
 
+def bound_triple_taps(actions: dict[str, str]) -> frozenset[int]:
+    """Finger counts with a non-empty triple_tap binding.
+
+    The engine only waits for a third tap on these finger counts, so every
+    existing double tap keeps firing the moment the second tap lifts.
+    """
+    counts: set[int] = set()
+    for name, spec in actions.items():
+        match = re.fullmatch(r"triple_tap_(\d+)", name)
+        if match and str(spec).strip():
+            counts.add(int(match.group(1)))
+    return frozenset(counts)
+
+
 @dataclass(frozen=True)
 class Config:
     """Device identity, recognition thresholds and gesture-to-keys mapping.
@@ -114,6 +129,11 @@ class Config:
         """Keys bound to a gesture name, or None when it is not configured."""
         return self.actions.get(kind)
 
+    @property
+    def triple_tap_counts(self) -> frozenset[int]:
+        """Finger counts with a bound triple tap; see bound_triple_taps."""
+        return bound_triple_taps(self.actions)
+
     @classmethod
     def load(cls, path: Path | None) -> "Config":
         if path is None or not Path(path).exists():
@@ -129,7 +149,8 @@ class Config:
             if not ACTION_NAME.match(name):
                 raise ValueError(
                     f"invalid action name in {path}: {name!r}; expected "
-                    f"double_tap_<fingers> or swipe_<fingers>_<left|right|up|down>, "
+                    f"double_tap_<fingers>, triple_tap_<fingers> or "
+                    f"swipe_<fingers>_<left|right|up|down>, "
                     f"for example double_tap_2 or swipe_4_left"
                 )
             spec = str(keys).strip()

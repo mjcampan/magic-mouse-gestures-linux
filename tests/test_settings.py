@@ -1,5 +1,6 @@
 """Tests for the pure configuration layer (specs S2, S3, S4, S5, S6)."""
 
+import ast
 import sys
 import tempfile
 import unittest
@@ -8,14 +9,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from mmgest.config import TUNING_RANGES, Config  # noqa: E402
+from mmgest.config import ACTION_NAME, TUNING_RANGES, Config  # noqa: E402
+from mmgest.i18n import set_language  # noqa: E402
 from mmgest.settings import (  # noqa: E402
+    DIRECTIONS,
     KNOBS,
     Settings,
     combination,
     defaults,
     describe,
     find_conflicts,
+    gesture_family,
+    gesture_hint,
+    gesture_name,
     gesture_names,
     gesture_title,
     list_backups,
@@ -150,9 +156,119 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(gesture_title("swipe_3_left"), "Swipe 3 fingers left")
 
     def test_display_order_groups_double_taps_then_swipes(self):
+        """Regression: the default actions keep their order."""
         names = gesture_names(defaults().actions)
         self.assertEqual(names[0], "double_tap_1")
         self.assertLess(names.index("double_tap_2"), names.index("swipe_3_left"))
+
+
+class GestureNameTest(unittest.TestCase):
+    def tearDown(self):
+        set_language("en")
+
+    def test_swipe_name_uses_the_internal_direction_in_every_language(self):
+        # The dialog used to build the name from the translated dropdown label,
+        # which produced swipe_3_izquierda on a Spanish desktop.
+        for language in ("en", "es"):
+            set_language(language)
+            for fingers in range(1, 7):
+                for direction in DIRECTIONS:
+                    name = gesture_name("swipe", fingers, direction)
+                    self.assertEqual(name, f"swipe_{fingers}_{direction}")
+                    self.assertRegex(name, ACTION_NAME)
+
+    def test_tap_names_ignore_the_direction(self):
+        self.assertEqual(gesture_name("double", 3), "double_tap_3")
+        self.assertEqual(gesture_name("triple", 1), "triple_tap_1")
+        self.assertEqual(gesture_name("triple", 2, "left"), "triple_tap_2")
+
+    def test_unknown_kind_or_missing_direction_is_refused(self):
+        with self.assertRaises(ValueError):
+            gesture_name("quadruple", 1)
+        with self.assertRaises(ValueError):
+            gesture_name("swipe", 3)
+        with self.assertRaises(ValueError):
+            gesture_name("swipe", 3, "diagonal")
+        with self.assertRaises(ValueError):
+            gesture_name("triple", 0)
+
+    def test_every_dialog_name_reloads_in_the_daemon_loader(self):
+        set_language("es")
+        for fingers in range(1, 7):
+            for direction in DIRECTIONS:
+                name = gesture_name("swipe", fingers, direction)
+                self.assertRegex(name, ACTION_NAME)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.toml"
+            settings = defaults()
+            for kind, fingers, direction in (
+                ("double", 3, None), ("triple", 2, None), ("swipe", 2, "up")
+            ):
+                settings.actions[gesture_name(kind, fingers, direction)] = "125:1 125:0"
+            save(path, settings)
+            loaded = Config.load(path)
+        self.assertIn("triple_tap_2", loaded.actions)
+        self.assertIn("swipe_2_up", loaded.actions)
+
+
+class ConfiguratorNameSourceTest(unittest.TestCase):
+    """S1: the add-gesture dialog never builds a name from a translated label."""
+
+    def test_add_gesture_dialog_builds_names_with_gesture_name(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        dialog = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_add_gesture"
+        )
+        called = [
+            node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
+            for node in ast.walk(dialog)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, (ast.Attribute, ast.Name))
+        ]
+        self.assertNotIn("get_string", called)
+        self.assertIn("gesture_name", called)
+
+
+class TripleTapMetadataTest(unittest.TestCase):
+    def tearDown(self):
+        set_language("en")
+
+    def test_title_and_hint(self):
+        set_language("en")
+        self.assertEqual(gesture_title("triple_tap_1"), "Triple tap, 1 finger")
+        self.assertEqual(gesture_title("triple_tap_3"), "Triple tap, 3 fingers")
+        self.assertEqual(
+            gesture_hint("triple_tap_1"),
+            "Tap the surface three times with 1 finger without dragging.",
+        )
+        self.assertEqual(
+            gesture_hint("triple_tap_3"),
+            "Tap the surface three times with 3 fingers without dragging.",
+        )
+
+    def test_triple_tap_is_its_own_family(self):
+        self.assertEqual(gesture_family("triple_tap_2"), "triple_tap")
+        self.assertEqual(gesture_family("double_tap_2"), "double_tap")
+
+    def test_display_order_groups_double_tap_triple_tap_then_swipes(self):
+        names = gesture_names(
+            {"swipe_3_left": "", "triple_tap_1": "", "double_tap_2": ""}
+        )
+        self.assertEqual(names, ["double_tap_2", "triple_tap_1", "swipe_3_left"])
+
+    def test_render_documents_a_triple_tap_and_reloads(self):
+        settings = defaults()
+        settings.actions["triple_tap_2"] = "125:1 125:0"
+        text = render(settings)
+        self.assertIn("Tap the surface three times with 2 fingers", text)
+        self.assertIn("triple_tap_2 = ", text)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.toml"
+            path.write_text(text)
+            config = Config.load(path)
+        self.assertEqual(config.actions["triple_tap_2"], "125:1 125:0")
 
 
 class SaveTest(unittest.TestCase):

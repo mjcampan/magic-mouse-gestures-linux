@@ -79,8 +79,8 @@ class TranslationTest(unittest.TestCase):
                     self.assertNotEqual(T(text), text, f"untranslated knob text {text!r}")
 
     def test_gesture_titles_and_hints_are_translated(self):
-        names = ["double_tap_1", "double_tap_2", "swipe_3_left", "swipe_3_right",
-                 "swipe_4_up", "swipe_2_down"]
+        names = ["double_tap_1", "double_tap_2", "triple_tap_1", "triple_tap_3",
+                 "swipe_3_left", "swipe_3_right", "swipe_4_up", "swipe_2_down"]
         set_language("en")
         english = {n: (gesture_title(n), gesture_hint(n)) for n in names}
         set_language("es")

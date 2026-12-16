@@ -106,6 +106,28 @@ class ConfigTest(unittest.TestCase):
         config = Config.load(self.write('[actions]\ndouble_tap_2 = ""\n'))
         self.assertEqual(config.actions["double_tap_2"], "")
 
+    def test_triple_tap_names_are_accepted(self):
+        path = self.write('[actions]\ntriple_tap_1 = "125:1 32:1 32:0 125:0"\n')
+        config = Config.load(path)
+        self.assertEqual(config.actions["triple_tap_1"], "125:1 32:1 32:0 125:0")
+        self.assertEqual(config.actions["double_tap_1"], DEFAULT_ACTIONS["double_tap_1"])
+
+    def test_triple_tap_with_more_than_ten_fingers_is_rejected(self):
+        path = self.write('[actions]\ntriple_tap_11 = "125:1 125:0"\n')
+        with self.assertRaises(ValueError) as caught:
+            Config.load(path)
+        self.assertIn("triple_tap_11", str(caught.exception))
+
+    def test_triple_tap_counts_lists_only_bound_triple_taps(self):
+        path = self.write(
+            '[actions]\ntriple_tap_2 = "125:1 125:0"\ntriple_tap_3 = ""\n'
+        )
+        config = Config.load(path)
+        self.assertEqual(config.triple_tap_counts, frozenset({2}))
+        self.assertEqual(
+            Config.load(Path("/nonexistent.toml")).triple_tap_counts, frozenset()
+        )
+
     def test_malformed_direction_is_rejected(self):
         path = self.write('[actions]\nswipe_3_diagonal = "125:1 125:0"\n')
         with self.assertRaises(ValueError):
