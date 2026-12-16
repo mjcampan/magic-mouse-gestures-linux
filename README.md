@@ -10,6 +10,7 @@ and Mutter expose the device as a plain mouse and never produce gesture events.
 
 - **double tap** with 1 finger → GNOME overview
 - **double tap** with 2 fingers → application grid
+- **triple tap** (bindable, e.g. 1 finger or 3 fingers) → any keys you choose
 - **3-finger swipe** left / right → next / previous workspace
 - pointer motion, clicks and two-finger scroll stay with the kernel driver
   (the daemon never grabs the device, so normal mouse use is untouched)
@@ -121,6 +122,7 @@ For the full design see [docs/architecture.md](docs/architecture.md).
 | --- | --- |
 | double tap, 1 finger | GNOME overview (`Super`) |
 | double tap, 2 fingers | application grid (`Super+A`) |
+| triple tap, any finger count | bindable (`triple_tap_1`, `triple_tap_2`, ...), unbound by default |
 | 3-finger swipe left | next workspace (`Super+Page_Down`) |
 | 3-finger swipe right | previous workspace (`Super+Page_Up`) |
 | 3-finger swipe up / down | recognised but unbound |
