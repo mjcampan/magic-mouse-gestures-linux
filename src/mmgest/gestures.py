@@ -130,13 +130,15 @@ class GestureEngine:
 
     def feed(self, event: TouchEvent) -> list[Gesture]:
         self._out = []
+        # A deferred double tap is emitted before the stale-contact reset path, so
+        # the reset discards contacts, never the gesture already earned.
+        self._out.extend(self._flush_expired(event.t))
         if self._fingers and self._last_event_t is not None:
             silence_ms = (event.t - self._last_event_t) * 1000.0
             if silence_ms > self.tuning.contact_timeout_ms:
                 self.reset()
                 self.stale_resets += 1
         self._last_event_t = event.t
-        self._out.extend(self._flush_expired(event.t))
         if event.kind == DOWN:
             self._on_down(event)
         elif event.kind == MOVE:
@@ -290,5 +292,28 @@ class GestureEngine:
             return []
         if (now - last_end) * 1000.0 <= self.tuning.double_tap_gap_ms:
             return []
+        # A contact still in progress may become the third tap: its start, not its
+        # end, decides whether it landed inside the gap window. A stale contact is
+        # about to be reset, so it cannot hold the earned double tap back.
+        if not self._contacts_are_stale(now) and self._tap_in_progress(last_end):
+            return []
         self._chain = None
         return [Gesture(f"double_tap_{fingers}", fingers)]
+
+    def _contacts_are_stale(self, now: float) -> bool:
+        if self._last_event_t is None:
+            return False
+        return (
+            (now - self._last_event_t) * 1000.0
+            > self.tuning.contact_timeout_ms
+        )
+
+    def _tap_in_progress(self, last_end: float) -> bool:
+        """True when a live contact started inside the gap after ``last_end``."""
+        live = [finger.start_t for finger, _ in self._pending]
+        live.extend(finger.start_t for finger in self._fingers.values())
+        return any(
+            last_end <= start
+            and (start - last_end) * 1000.0 <= self.tuning.double_tap_gap_ms
+            for start in live
+        )
