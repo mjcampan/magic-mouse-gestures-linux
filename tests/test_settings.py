@@ -231,6 +231,33 @@ class ConfiguratorNameSourceTest(unittest.TestCase):
         self.assertIn("gesture_name", called)
 
 
+class ConfiguratorRestartButtonTest(unittest.TestCase):
+    """The status page offers a Restart button for the user service."""
+
+    def test_status_page_has_a_restart_button_that_restarts_the_service(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+        }
+        self.assertIn("_restart_daemon", methods)
+        status = methods["refresh_status"]
+        self.assertIn("self._restart_daemon", ast.unparse(status))
+        handler = ast.unparse(methods["_restart_daemon"])
+        self.assertIn("service.restart()", handler)
+
+    def test_restart_strings_are_translated(self):
+        from mmgest.i18n import CATALOG_ES, T
+
+        set_language("es")
+        self.addCleanup(set_language, "en")
+        for text in ("Restart", "Daemon restarted", "The daemon did not restart",
+                     "Restart mmgest.service"):
+            self.assertIn(text, CATALOG_ES)
+            self.assertNotEqual(T(text), text)
+
+
 class TripleTapMetadataTest(unittest.TestCase):
     def tearDown(self):
         set_language("en")
