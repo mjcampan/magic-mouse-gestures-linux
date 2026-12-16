@@ -70,6 +70,7 @@ CATALOG_ES: dict[str, str] = {
         "GNOME se queda con las combinaciones con Super como Super+A antes de que "
         "la ventana las reciba, así que elegilas acá.",
     "Use this combination": "Usar esta combinación",
+    "modifiers only": "solo modificadores",
     # -- sensitivity page ------------------------------------------------
     "Ranges, defaults and hints come from the daemon's own limits. Use Calibrate "
     "to see the effect on your hardware.":

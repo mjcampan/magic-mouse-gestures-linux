@@ -76,20 +76,28 @@ def pretty(name: str) -> str:
 # --- key combinations -------------------------------------------------------
 
 
-def to_key_spec(modifiers: list[str] | tuple[str, ...], key: str) -> str:
+def to_key_spec(modifiers: list[str] | tuple[str, ...], key: str | None) -> str:
     """Build a ydotool key specification: press modifiers, tap key, release.
+
+    ``key=None`` taps the modifiers alone (Super on its own opens the overview):
 
     >>> to_key_spec(["ctrl", "alt"], "h")
     '29:1 56:1 35:1 35:0 56:0 29:0'
+    >>> to_key_spec(["super"], None)
+    '125:1 125:0'
     """
     ordered = [name for name in MODIFIER_ORDER if name in set(modifiers)]
     unknown = [name for name in modifiers if name not in MODIFIER_CODES]
     if unknown:
         raise ValueError(f"unknown modifier(s): {', '.join(unknown)}")
-    if key not in KEY_CODES:
-        raise ValueError(f"key {key!r} has no known input-event code")
     pressed = [f"{MODIFIER_CODES[name]}:1" for name in ordered]
     released = [f"{MODIFIER_CODES[name]}:0" for name in reversed(ordered)]
+    if key is None:
+        if not ordered:
+            raise ValueError("pick at least one modifier or a key")
+        return " ".join([*pressed, *released])
+    if key not in KEY_CODES:
+        raise ValueError(f"key {key!r} has no known input-event code")
     code = KEY_CODES[key]
     return " ".join([*pressed, f"{code}:1", f"{code}:0", *released])
 

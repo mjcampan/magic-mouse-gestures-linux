@@ -153,7 +153,7 @@ class KeyCaptureDialog(Adw.Window):
         choice_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._key_names = sorted(KEY_CODES, key=lambda name: pretty(name).lower())
         self._key_choice = Gtk.DropDown.new_from_strings(
-            [pretty(name) for name in self._key_names]
+            [T("modifiers only"), *[pretty(name) for name in self._key_names]]
         )
         self._key_choice.set_hexpand(True)
         use_button = Gtk.Button(label=T("Use this combination"))
@@ -205,7 +205,8 @@ class KeyCaptureDialog(Adw.Window):
             name for name, button in self._modifier_buttons.items()
             if button.get_active()
         ]
-        key = self._key_names[self._key_choice.get_selected()]
+        selected = self._key_choice.get_selected()
+        key = None if selected == 0 else self._key_names[selected - 1]
         try:
             spec = to_key_spec(modifiers, key)
         except ValueError as error:

@@ -268,6 +268,19 @@ class CaptureFallbackTest(unittest.TestCase):
             self.assertTrue(pretty(key))
         self.assertTrue(all(pretty(a) for a in ("ctrl", "shift", "alt", "super")))
 
+    def test_a_modifier_alone_is_a_valid_combination(self):
+        self.assertEqual(to_key_spec(["super"], None), "125:1 125:0")
+        self.assertEqual(to_key_spec(["ctrl", "super"], None), "29:1 125:1 125:0 29:0")
+        self.assertEqual(combination("125:1 125:0"), (frozenset(), "super"))
+        self.assertTrue(describe("125:1 125:0"))
+        with self.assertRaises(ValueError):
+            to_key_spec([], None)
+
+    def test_picker_offers_modifiers_only(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        text = ast.unparse(ast.parse(source.read_text()))
+        self.assertIn("modifiers only", text)
+
     def test_super_a_is_the_combination_the_user_asked_for(self):
         self.assertEqual(to_key_spec(["super"], "a"), "125:1 30:1 30:0 125:0")
 
