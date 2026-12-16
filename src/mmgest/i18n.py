@@ -51,6 +51,7 @@ CATALOG_ES: dict[str, str] = {
     "Fingers": "Dedos",
     "Direction": "Dirección",
     "Double tap": "Doble toque",
+    "Triple tap": "Triple toque",
     "Swipe": "Swipe",
     "left": "izquierda",
     "right": "derecha",
@@ -158,12 +159,18 @@ CATALOG_ES: dict[str, str] = {
     # -- gesture titles and hints ---------------------------------------
     "Double tap, 1 finger": "Doble toque, 1 dedo",
     "Double tap, {n} fingers": "Doble toque, {n} dedos",
+    "Triple tap, 1 finger": "Triple toque, 1 dedo",
+    "Triple tap, {n} fingers": "Triple toque, {n} dedos",
     "Swipe {n} finger {direction}": "Swipe de {n} dedo hacia {direction}",
     "Swipe {n} fingers {direction}": "Swipe de {n} dedos hacia {direction}",
     "Tap the surface twice with {n} finger without dragging.":
         "Tocá la superficie dos veces con {n} dedo, sin arrastrar.",
     "Tap the surface twice with {n} fingers without dragging.":
         "Tocá la superficie dos veces con {n} dedos, sin arrastrar.",
+    "Tap the surface three times with {n} finger without dragging.":
+        "Tocá la superficie tres veces con {n} dedo, sin arrastrar.",
+    "Tap the surface three times with {n} fingers without dragging.":
+        "Tocá la superficie tres veces con {n} dedos, sin arrastrar.",
     "Land {n} fingers together and slide them {direction}, at least the configured "
     "fraction of the surface, mostly along one axis.":
         "Apoyá {n} dedos juntos y deslizalos hacia {direction}, al menos la fracción "
