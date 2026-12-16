@@ -106,9 +106,12 @@ class ScriptedDevice(FakeDevice):
             os.write(self._write_fd, b"x")
 
     def read(self):
+        # python-evdev's InputDevice.read() is a generator function: it yields
+        # every pending InputEvent and raises when iterated with no events left.
         os.read(self._read_fd, 1)
         if self._events:
-            return self._events.pop(0)
+            yield self._events.pop(0)
+            return
         raise self._failure
 
     def trigger(self):
