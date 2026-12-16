@@ -20,7 +20,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import service  # noqa: E402
-from .config import Config  # noqa: E402
+from .config import Config, bound_triple_taps  # noqa: E402
 from .gestures import DOWN, MOVE, UP, GestureEngine, Tuning  # noqa: E402
 from .i18n import T, language_name, tf  # noqa: E402
 from .reader import DeviceNotFound, TouchReader, find_device  # noqa: E402
@@ -495,7 +495,10 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
         self._calibration_stop.set()
 
     def _calibration_loop(self) -> None:
-        engine = GestureEngine(Tuning(**self.settings.tuning))
+        engine = GestureEngine(
+            Tuning(**self.settings.tuning),
+            triple_taps=bound_triple_taps(self.settings.actions),
+        )
         threshold = float(self.settings.tuning.get("swipe_threshold", 0.15))
         try:
             config = Config.load(self.path if self.path.exists() else None)
