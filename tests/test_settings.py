@@ -230,6 +230,120 @@ class ConfiguratorNameSourceTest(unittest.TestCase):
         self.assertNotIn("get_string", called)
         self.assertIn("gesture_name", called)
 
+    def test_add_gesture_dialog_offers_all_three_kinds_as_visible_buttons(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        dialog = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_add_gesture"
+        )
+        text = ast.unparse(dialog)
+        for literal in ("'Double tap'", "'Triple tap'", "'Swipe'"):
+            self.assertIn(literal, text)
+        self.assertIn("Gtk.ToggleButton", text)
+
+
+class CaptureFallbackTest(unittest.TestCase):
+    """Keys GNOME grabs (Super+A) need a picker, not a live key press."""
+
+    def test_capture_dialog_has_a_manual_combination_picker(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        dialog = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef) and node.name == "KeyCaptureDialog"
+        )
+        text = ast.unparse(dialog)
+        self.assertIn("'Use this combination'", text)
+        self.assertIn("Gtk.ToggleButton", text)
+        self.assertIn("KEY_CODES", text)
+        self.assertIn("to_key_spec", text)
+
+    def test_every_listed_key_builds_a_spec_with_super(self):
+        from mmgest.settings import KEY_CODES, pretty
+
+        for key in KEY_CODES:
+            spec = to_key_spec(["super"], key)
+            self.assertEqual(spec, f"125:1 {KEY_CODES[key]}:1 {KEY_CODES[key]}:0 125:0")
+            self.assertTrue(pretty(key))
+        self.assertTrue(all(pretty(a) for a in ("ctrl", "shift", "alt", "super")))
+
+    def test_a_modifier_alone_is_a_valid_combination(self):
+        self.assertEqual(to_key_spec(["super"], None), "125:1 125:0")
+        self.assertEqual(to_key_spec(["ctrl", "super"], None), "29:1 125:1 125:0 29:0")
+        self.assertEqual(combination("125:1 125:0"), (frozenset(), "super"))
+        self.assertTrue(describe("125:1 125:0"))
+        with self.assertRaises(ValueError):
+            to_key_spec([], None)
+
+    def test_picker_offers_modifiers_only(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        text = ast.unparse(ast.parse(source.read_text()))
+        self.assertIn("modifiers only", text)
+
+    def test_super_a_is_the_combination_the_user_asked_for(self):
+        self.assertEqual(to_key_spec(["super"], "a"), "125:1 30:1 30:0 125:0")
+
+
+class SignalHandlerArityTest(unittest.TestCase):
+    """GTK passes the emitting widget to a `clicked` handler."""
+
+    def test_every_clicked_handler_accepts_the_emitting_widget(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+        }
+        checked = 0
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "connect" and len(node.args) >= 2):
+                continue
+            signal, handler = node.args[0], node.args[1]
+            if not (isinstance(signal, ast.Constant) and signal.value == "clicked"):
+                continue
+            target = handler
+            # a lambda ignores or names its own parameters, so only check methods
+            if not (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+                    and target.value.id == "self"):
+                continue
+            method = methods.get(target.attr)
+            self.assertIsNotNone(method, f"unknown handler {target.attr}")
+            takes_widget = method.args.vararg is not None or any(
+                arg.arg != "self" for arg in method.args.args
+            )
+            self.assertTrue(takes_widget, f"{target.attr} cannot receive the clicked widget")
+            checked += 1
+        self.assertGreater(checked, 0)
+
+
+class ConfiguratorRestartButtonTest(unittest.TestCase):
+    """The status page offers a Restart button for the user service."""
+
+    def test_status_page_has_a_restart_button_that_restarts_the_service(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        methods = {
+            node.name: node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef)
+        }
+        self.assertIn("_restart_daemon", methods)
+        status = methods["refresh_status"]
+        self.assertIn("self._restart_daemon", ast.unparse(status))
+        handler = ast.unparse(methods["_restart_daemon"])
+        self.assertIn("service.restart()", handler)
+
+    def test_restart_strings_are_translated(self):
+        from mmgest.i18n import CATALOG_ES, T
+
+        set_language("es")
+        self.addCleanup(set_language, "en")
+        for text in ("Restart", "Daemon restarted", "The daemon did not restart",
+                     "Restart mmgest.service"):
+            self.assertIn(text, CATALOG_ES)
+            self.assertNotEqual(T(text), text)
+
 
 class TripleTapMetadataTest(unittest.TestCase):
     def tearDown(self):

@@ -65,6 +65,12 @@ CATALOG_ES: dict[str, str] = {
         "Los modificadores se capturan mientras los mantenés apretados. Esc cancela.",
     "Press the key combination now…": "Presioná la combinación de teclas…",
     "{name} has no input-event code yet": "Todavía no hay código de entrada para {name}",
+    "GNOME grabs Super combinations such as Super+A before the window sees them, "
+    "so choose those here.":
+        "GNOME se queda con las combinaciones con Super como Super+A antes de que "
+        "la ventana las reciba, así que elegilas acá.",
+    "Use this combination": "Usar esta combinación",
+    "modifiers only": "solo modificadores",
     # -- sensitivity page ------------------------------------------------
     "Ranges, defaults and hints come from the daemon's own limits. Use Calibrate "
     "to see the effect on your hardware.":
@@ -111,6 +117,10 @@ CATALOG_ES: dict[str, str] = {
     "Saved and the daemon restarted (backup: {name})":
         "Guardado y el daemon se reinició (copia: {name})",
     "Saved, but the daemon did not restart": "Se guardó, pero el daemon no se reinició",
+    "Restart": "Reiniciar",
+    "Restart mmgest.service": "Reiniciar mmgest.service",
+    "Daemon restarted": "Daemon reiniciado",
+    "The daemon did not restart": "El daemon no se reinició",
     "Reset every value?": "¿Volver todo a los valores por defecto?",
     "Thresholds and bindings return to their defaults.":
         "Los umbrales y las asignaciones vuelven a sus valores por defecto.",
