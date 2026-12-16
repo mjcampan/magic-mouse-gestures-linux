@@ -243,6 +243,35 @@ class ConfiguratorNameSourceTest(unittest.TestCase):
         self.assertIn("Gtk.ToggleButton", text)
 
 
+class CaptureFallbackTest(unittest.TestCase):
+    """Keys GNOME grabs (Super+A) need a picker, not a live key press."""
+
+    def test_capture_dialog_has_a_manual_combination_picker(self):
+        source = (Path(__file__).resolve().parents[1] / "src" / "mmgest" / "app.py")
+        tree = ast.parse(source.read_text())
+        dialog = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef) and node.name == "KeyCaptureDialog"
+        )
+        text = ast.unparse(dialog)
+        self.assertIn("'Use this combination'", text)
+        self.assertIn("Gtk.ToggleButton", text)
+        self.assertIn("KEY_CODES", text)
+        self.assertIn("to_key_spec", text)
+
+    def test_every_listed_key_builds_a_spec_with_super(self):
+        from mmgest.settings import KEY_CODES, pretty
+
+        for key in KEY_CODES:
+            spec = to_key_spec(["super"], key)
+            self.assertEqual(spec, f"125:1 {KEY_CODES[key]}:1 {KEY_CODES[key]}:0 125:0")
+            self.assertTrue(pretty(key))
+        self.assertTrue(all(pretty(a) for a in ("ctrl", "shift", "alt", "super")))
+
+    def test_super_a_is_the_combination_the_user_asked_for(self):
+        self.assertEqual(to_key_spec(["super"], "a"), "125:1 30:1 30:0 125:0")
+
+
 class SignalHandlerArityTest(unittest.TestCase):
     """GTK passes the emitting widget to a `clicked` handler."""
 
