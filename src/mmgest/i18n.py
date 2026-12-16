@@ -51,6 +51,7 @@ CATALOG_ES: dict[str, str] = {
     "Fingers": "Dedos",
     "Direction": "Dirección",
     "Double tap": "Doble toque",
+    "Triple tap": "Triple toque",
     "Swipe": "Swipe",
     "left": "izquierda",
     "right": "derecha",
@@ -64,6 +65,12 @@ CATALOG_ES: dict[str, str] = {
         "Los modificadores se capturan mientras los mantenés apretados. Esc cancela.",
     "Press the key combination now…": "Presioná la combinación de teclas…",
     "{name} has no input-event code yet": "Todavía no hay código de entrada para {name}",
+    "GNOME grabs Super combinations such as Super+A before the window sees them, "
+    "so choose those here.":
+        "GNOME se queda con las combinaciones con Super como Super+A antes de que "
+        "la ventana las reciba, así que elegilas acá.",
+    "Use this combination": "Usar esta combinación",
+    "modifiers only": "solo modificadores",
     # -- sensitivity page ------------------------------------------------
     "Ranges, defaults and hints come from the daemon's own limits. Use Calibrate "
     "to see the effect on your hardware.":
@@ -110,6 +117,10 @@ CATALOG_ES: dict[str, str] = {
     "Saved and the daemon restarted (backup: {name})":
         "Guardado y el daemon se reinició (copia: {name})",
     "Saved, but the daemon did not restart": "Se guardó, pero el daemon no se reinició",
+    "Restart": "Reiniciar",
+    "Restart mmgest.service": "Reiniciar mmgest.service",
+    "Daemon restarted": "Daemon reiniciado",
+    "The daemon did not restart": "El daemon no se reinició",
     "Reset every value?": "¿Volver todo a los valores por defecto?",
     "Thresholds and bindings return to their defaults.":
         "Los umbrales y las asignaciones vuelven a sus valores por defecto.",
@@ -158,12 +169,18 @@ CATALOG_ES: dict[str, str] = {
     # -- gesture titles and hints ---------------------------------------
     "Double tap, 1 finger": "Doble toque, 1 dedo",
     "Double tap, {n} fingers": "Doble toque, {n} dedos",
+    "Triple tap, 1 finger": "Triple toque, 1 dedo",
+    "Triple tap, {n} fingers": "Triple toque, {n} dedos",
     "Swipe {n} finger {direction}": "Swipe de {n} dedo hacia {direction}",
     "Swipe {n} fingers {direction}": "Swipe de {n} dedos hacia {direction}",
     "Tap the surface twice with {n} finger without dragging.":
         "Tocá la superficie dos veces con {n} dedo, sin arrastrar.",
     "Tap the surface twice with {n} fingers without dragging.":
         "Tocá la superficie dos veces con {n} dedos, sin arrastrar.",
+    "Tap the surface three times with {n} finger without dragging.":
+        "Tocá la superficie tres veces con {n} dedo, sin arrastrar.",
+    "Tap the surface three times with {n} fingers without dragging.":
+        "Tocá la superficie tres veces con {n} dedos, sin arrastrar.",
     "Land {n} fingers together and slide them {direction}, at least the configured "
     "fraction of the surface, mostly along one axis.":
         "Apoyá {n} dedos juntos y deslizalos hacia {direction}, al menos la fracción "

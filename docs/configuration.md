@@ -53,6 +53,12 @@ Notes on the algorithm:
   ≤ `tap_max_travel`.
 - A **double tap** requires two finalized tap groups with the same finger count,
   the first ending before the second starts, and the gap ≤ `double_tap_gap_ms`.
+- A **triple tap** continues that chain with a third group of the same finger
+  count inside the same gap, and emits `triple_tap_<fingers>`. Only finger counts
+  with a bound `triple_tap_<fingers>` are chained: for those the `double_tap` fires
+  when the gap expires without a third tap (the reader ticks the engine every
+  50 ms while the mouse is idle), while every other finger count keeps firing
+  `double_tap` the moment the second tap lifts.
 - A **swipe** must be armed (enough fingers down within `swipe_arm_window_ms`), keep
   at least `swipe_min_fingers` contacts down while the centroid crosses
   `swipe_threshold`, and be dominated by one axis by `swipe_axis_ratio`. It fires
@@ -70,13 +76,16 @@ ydotool's `code:pressed` form. An empty string means "recognised, but do nothing
 Recognised gesture names:
 
 - `double_tap_<fingers>` — fingers `1..10`
+- `triple_tap_<fingers>` — fingers `1..10`
 - `swipe_<fingers>_<direction>` — fingers `1..10`, direction `left`, `right`, `up`,
   `down`
 
 Only swipes with `fingers == swipe_min_fingers` can be produced by the engine, and
 only `double_tap_1` and `double_tap_2` normally occur (double taps with 3+ fingers
 are recognized if bound, and the configurator can add bindings for any finger
-count).
+count). A `triple_tap_<fingers>` binding is what turns on triple-tap detection for
+that finger count; leaving `triple_tap_<fingers>` unbound (or `""`) keeps double
+taps instantly firing.
 
 Defaults:
 
@@ -92,7 +101,7 @@ Defaults:
 Validation rules (`Config.load`):
 
 - Action names must match
-  `^(?:double_tap_(?:[1-9]|10)|swipe_(?:[1-9]|10)_(?:left|right|up|down))$`.
+  `^(?:(?:double|triple)_tap_(?:[1-9]|10)|swipe_(?:[1-9]|10)_(?:left|right|up|down))$`.
 - Each token must match `^\d+:[01]$` (`<keycode>:<1 press / 0 release>`).
 - Out-of-range tuning values are rejected with a message naming the key and the
   accepted range.
@@ -124,6 +133,7 @@ swipe_2_left  = "105:1 105:0"   # KEY_LEFT  -> page back
 swipe_2_right = "106:1 106:0"   # KEY_RIGHT -> page forward
 double_tap_3  = "125:1 32:1 32:0 125:0"   # Super+D, three-finger double tap
 double_tap_2  = ""              # recognised, does nothing
+triple_tap_1  = "125:1 20:1 20:0 125:0"   # Super+T, one-finger triple tap
 ```
 
 Then `systemctl --user restart mmgest.service`. Verify with

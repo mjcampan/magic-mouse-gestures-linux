@@ -76,20 +76,28 @@ def pretty(name: str) -> str:
 # --- key combinations -------------------------------------------------------
 
 
-def to_key_spec(modifiers: list[str] | tuple[str, ...], key: str) -> str:
+def to_key_spec(modifiers: list[str] | tuple[str, ...], key: str | None) -> str:
     """Build a ydotool key specification: press modifiers, tap key, release.
+
+    ``key=None`` taps the modifiers alone (Super on its own opens the overview):
 
     >>> to_key_spec(["ctrl", "alt"], "h")
     '29:1 56:1 35:1 35:0 56:0 29:0'
+    >>> to_key_spec(["super"], None)
+    '125:1 125:0'
     """
     ordered = [name for name in MODIFIER_ORDER if name in set(modifiers)]
     unknown = [name for name in modifiers if name not in MODIFIER_CODES]
     if unknown:
         raise ValueError(f"unknown modifier(s): {', '.join(unknown)}")
-    if key not in KEY_CODES:
-        raise ValueError(f"key {key!r} has no known input-event code")
     pressed = [f"{MODIFIER_CODES[name]}:1" for name in ordered]
     released = [f"{MODIFIER_CODES[name]}:0" for name in reversed(ordered)]
+    if key is None:
+        if not ordered:
+            raise ValueError("pick at least one modifier or a key")
+        return " ".join([*pressed, *released])
+    if key not in KEY_CODES:
+        raise ValueError(f"key {key!r} has no known input-event code")
     code = KEY_CODES[key]
     return " ".join([*pressed, f"{code}:1", f"{code}:0", *released])
 
@@ -140,13 +148,43 @@ def gesture_family(name: str) -> str:
     Two gestures of the same family that press the same keys are a deliberate
     choice (the same action on two and three fingers), not a conflict.
     """
-    double = re.fullmatch(r"double_tap_\d+", name)
-    if double:
-        return "double_tap"
+    for family in ("double_tap", "triple_tap"):
+        if re.fullmatch(rf"{family}_\d+", name):
+            return family
     swipe = re.fullmatch(r"swipe_\d+_(left|right|up|down)", name)
     if swipe:
         return f"swipe_{swipe.group(1)}"
     return name
+
+
+# --- gesture names ----------------------------------------------------------
+
+# Internal direction identifiers, in the order the configurator shows them. They
+# are also the action-name suffixes: never translate them, or a Spanish desktop
+# would write swipe_3_izquierda, which the daemon refuses to load.
+DIRECTIONS: tuple[str, ...] = ("left", "right", "up", "down")
+
+# Kind identifiers shared by the configurator dialog and the name builder.
+KINDS: tuple[str, ...] = ("double", "triple", "swipe")
+
+
+def gesture_name(kind: str, fingers: int, direction: str | None = None) -> str:
+    """Build the action name the daemon expects for one gesture.
+
+    >>> gesture_name("triple", 1)
+    'triple_tap_1'
+    >>> gesture_name("swipe", 3, "left")
+    'swipe_3_left'
+    """
+    if kind not in KINDS:
+        raise ValueError(f"unknown gesture kind: {kind!r}")
+    if not 1 <= int(fingers) <= 10:
+        raise ValueError(f"finger count {fingers!r} is out of 1..10")
+    if kind == "swipe":
+        if direction not in DIRECTIONS:
+            raise ValueError(f"unknown swipe direction: {direction!r}")
+        return f"swipe_{int(fingers)}_{direction}"
+    return f"{kind}_tap_{int(fingers)}"
 
 
 def find_conflicts(actions: dict[str, str]) -> list[str]:
@@ -233,12 +271,13 @@ KNOBS: tuple[Knob, ...] = (
 
 def gesture_title(name: str) -> str:
     """Readable, translated label for a gesture name."""
-    double = re.fullmatch(r"double_tap_(\d+)", name)
-    if double:
-        fingers = int(double.group(1))
+    tap = re.fullmatch(r"(double|triple)_tap_(\d+)", name)
+    if tap:
+        fingers = int(tap.group(2))
+        label = "Double tap" if tap.group(1) == "double" else "Triple tap"
         if fingers == 1:
-            return T("Double tap, 1 finger")
-        return tf("Double tap, {n} fingers", n=fingers)
+            return T(f"{label}, 1 finger")
+        return tf(f"{label}, {{n}} fingers", n=fingers)
     swipe = re.fullmatch(r"swipe_(\d+)_(left|right|up|down)", name)
     if swipe:
         fingers = int(swipe.group(1))
@@ -259,15 +298,18 @@ def gesture_hint(name: str, *, translate: bool = True) -> str:
     format_text = lambda template, **values: _format(  # noqa: E731
         template, translate=translate, **values
     )
-    double = re.fullmatch(r"double_tap_(\d+)", name)
-    if double:
-        fingers = int(double.group(1))
+    tap = re.fullmatch(r"(double|triple)_tap_(\d+)", name)
+    if tap:
+        fingers = int(tap.group(2))
+        times = "twice" if tap.group(1) == "double" else "three times"
         if fingers == 1:
             return format_text(
-                "Tap the surface twice with {n} finger without dragging.", n=fingers
+                "Tap the surface " + times + " with {n} finger without dragging.",
+                n=fingers,
             )
         return format_text(
-            "Tap the surface twice with {n} fingers without dragging.", n=fingers
+            "Tap the surface " + times + " with {n} fingers without dragging.",
+            n=fingers,
         )
     swipe = re.fullmatch(r"swipe_(\d+)_(left|right|up|down)", name)
     if swipe:
@@ -285,14 +327,15 @@ def gesture_hint(name: str, *, translate: bool = True) -> str:
 def gesture_names(actions: dict[str, str]) -> list[str]:
     """Every gesture the user has a binding for, in a stable display order."""
     def sort_key(name: str) -> tuple[int, str]:
-        double = re.fullmatch(r"double_tap_(\d+)", name)
-        if double:
-            return (0, f"{int(double.group(1)):02d}")
+        tap = re.fullmatch(r"(double|triple)_tap_(\d+)", name)
+        if tap:
+            family = 0 if tap.group(1) == "double" else 1
+            return (family, f"{int(tap.group(2)):02d}")
         swipe = re.fullmatch(r"swipe_(\d+)_(left|right|up|down)", name)
         if swipe:
             order = {"left": 0, "right": 1, "up": 2, "down": 3}[swipe.group(2)]
-            return (1, f"{int(swipe.group(1)):02d}{order}")
-        return (2, name)
+            return (2, f"{int(swipe.group(1)):02d}{order}")
+        return (3, name)
 
     return sorted(actions, key=sort_key)
 
@@ -367,8 +410,8 @@ def render(settings: Settings) -> str:
         lines.append(f"#   lower when: {knob.lower_hint}")
         lines.append(f"{knob.name} = {rendered}")
     lines += ["", "[actions]"]
-    lines.append("# Recognised gesture names: double_tap_<fingers> and")
-    lines.append("# swipe_<fingers>_<left|right|up|down>. An empty string means")
+    lines.append("# Recognised gesture names: double_tap_<fingers>, triple_tap_<fingers>")
+    lines.append("# and swipe_<fingers>_<left|right|up|down>. An empty string means")
     lines.append("# \"recognised, but do nothing\".")
     for name in gesture_names(settings.actions):
         spec = settings.actions[name]

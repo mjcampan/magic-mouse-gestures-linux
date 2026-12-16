@@ -18,6 +18,12 @@ Two rules keep normal mouse use free of false gestures:
   ``swipe_arm_window_ms``), must still have ``swipe_min_fingers`` down when it
   crosses the threshold, and fires at most once per touch sequence. A two-finger
   scroll that a third finger brushes therefore never becomes a swipe.
+
+Taps chain by finger count: two taps emit ``double_tap_<fingers>``, three emit
+``triple_tap_<fingers>``. To keep double taps instant, the engine only waits for a
+possible third tap on the finger counts the user actually bound a ``triple_tap``
+for; for those the double tap is emitted when the gap window expires without a
+third tap, which the reader drives with :meth:`GestureEngine.tick`.
 """
 
 from __future__ import annotations
@@ -89,8 +95,11 @@ class _Finger:
 class GestureEngine:
     """Stateful recognizer fed with TouchEvents; returns gestures per event."""
 
-    def __init__(self, tuning: Tuning | None = None) -> None:
+    def __init__(self, tuning: Tuning | None = None,
+                 triple_taps: frozenset[int] | set[int] = frozenset()) -> None:
         self.tuning = tuning or Tuning()
+        # Finger counts with a bound triple_tap: only those wait for a third tap.
+        self.triple_taps = frozenset(triple_taps)
         self._fingers: dict[int, _Finger] = {}
         self._sequence_start: float | None = None
         self._swipe_armed = False
@@ -98,7 +107,8 @@ class GestureEngine:
         self._swipe_origin = (0.0, 0.0)
         self._pending: list[tuple[_Finger, float]] = []
         self._pending_end = 0.0
-        self._last_tap: tuple[int, float] | None = None
+        # (finger count, end time of the last tap, taps chained so far)
+        self._chain: tuple[int, float, int] | None = None
         self._tainted = False
         self._last_event_t: float | None = None
         self.stale_resets = 0
@@ -111,11 +121,18 @@ class GestureEngine:
         self._swipe_armed = False
         self._swipe_fired = False
         self._pending = []
-        self._last_tap = None
+        self._chain = None
         self._tainted = False
+
+    def tick(self, now: float) -> list[Gesture]:
+        """Expire a chained tap whose gap window passed without another tap."""
+        return self._flush_expired(now)
 
     def feed(self, event: TouchEvent) -> list[Gesture]:
         self._out = []
+        # A deferred double tap is emitted before the stale-contact reset path, so
+        # the reset discards contacts, never the gesture already earned.
+        self._out.extend(self._flush_expired(event.t))
         if self._fingers and self._last_event_t is not None:
             silence_ms = (event.t - self._last_event_t) * 1000.0
             if silence_ms > self.tuning.contact_timeout_ms:
@@ -236,18 +253,67 @@ class GestureEngine:
         count = len(group)
         start_t = min(finger.start_t for finger, _ in group)
         end_t = max(end for _, end in group)
-        previous = self._last_tap
-        if previous is not None:
-            previous_count, previous_end = previous
-            gap_ms = (start_t - previous_end) * 1000.0
+        chain = self._chain
+        if chain is not None:
+            fingers, last_end, taps = chain
+            gap_ms = (start_t - last_end) * 1000.0
             # The previous tap must be over before this one starts: two fingers of
             # one physical touch that lift apart are one touch, not two taps.
             if (
-                previous_count == count
-                and previous_end <= start_t
+                fingers == count
+                and last_end <= start_t
                 and 0.0 <= gap_ms <= self.tuning.double_tap_gap_ms
             ):
-                self._last_tap = None
+                if taps == 2:
+                    self._chain = None
+                    self._out.append(Gesture(f"triple_tap_{count}", count))
+                    return
+                if count in self.triple_taps:
+                    # Wait for a possible third tap before firing the double.
+                    self._chain = (count, end_t, 2)
+                    return
+                self._chain = None
                 self._out.append(Gesture(f"double_tap_{count}", count))
                 return
-        self._last_tap = (count, end_t)
+            if taps == 2:
+                # The third tap is not a continuation, so the deferred double is due.
+                self._out.append(Gesture(f"double_tap_{fingers}", fingers))
+        self._chain = (count, end_t, 1)
+
+    def _flush_expired(self, now: float) -> list[Gesture]:
+        chain = self._chain
+        if chain is None:
+            return []
+        fingers, last_end, taps = chain
+        # Only a deferred double tap owes an emission. A lone first tap is kept
+        # until the next tap arrives: a resting finger can hold a tap pending for
+        # longer than the gap window while the next tap already started inside it.
+        if taps != 2:
+            return []
+        if (now - last_end) * 1000.0 <= self.tuning.double_tap_gap_ms:
+            return []
+        # A contact still in progress may become the third tap: its start, not its
+        # end, decides whether it landed inside the gap window. A stale contact is
+        # about to be reset, so it cannot hold the earned double tap back.
+        if not self._contacts_are_stale(now) and self._tap_in_progress(last_end):
+            return []
+        self._chain = None
+        return [Gesture(f"double_tap_{fingers}", fingers)]
+
+    def _contacts_are_stale(self, now: float) -> bool:
+        if self._last_event_t is None:
+            return False
+        return (
+            (now - self._last_event_t) * 1000.0
+            > self.tuning.contact_timeout_ms
+        )
+
+    def _tap_in_progress(self, last_end: float) -> bool:
+        """True when a live contact started inside the gap after ``last_end``."""
+        live = [finger.start_t for finger, _ in self._pending]
+        live.extend(finger.start_t for finger in self._fingers.values())
+        return any(
+            last_end <= start
+            and (start - last_end) * 1000.0 <= self.tuning.double_tap_gap_ms
+            for start in live
+        )

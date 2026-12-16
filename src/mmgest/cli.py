@@ -111,7 +111,7 @@ def run(args: argparse.Namespace) -> int:
         return 2
 
     log = _stderr if args.debug else (lambda _m: None)
-    engine = GestureEngine(config.tuning)
+    engine = GestureEngine(config.tuning, triple_taps=config.triple_tap_counts)
     dispatcher = Dispatcher(
         config.actions,
         key_delay_ms=config.key_delay_ms,

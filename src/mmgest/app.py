@@ -20,11 +20,14 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import service  # noqa: E402
-from .config import Config  # noqa: E402
+from .config import Config, bound_triple_taps  # noqa: E402
 from .gestures import DOWN, MOVE, UP, GestureEngine, Tuning  # noqa: E402
 from .i18n import T, language_name, tf  # noqa: E402
 from .reader import DeviceNotFound, TouchReader, find_device  # noqa: E402
 from .settings import (  # noqa: E402
+    DIRECTIONS,
+    KINDS,
+    KEY_CODES,
     KNOBS,
     MODIFIER_ORDER,
     Settings,
@@ -32,9 +35,11 @@ from .settings import (  # noqa: E402
     describe,
     find_conflicts,
     gesture_hint,
+    gesture_name,
     gesture_names,
     gesture_title,
     list_backups,
+    pretty,
     load_settings,
     restore,
     save,
@@ -107,9 +112,10 @@ class KeyCaptureDialog(Adw.Window):
 
     def __init__(self, parent, title: str, on_captured):
         super().__init__(transient_for=parent, modal=True, title=title)
-        self.set_default_size(420, 180)
         self._on_captured = on_captured
         self._modifiers: list[str] = []
+
+        self.set_default_size(440, 340)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.set_margin_top(24)
@@ -124,6 +130,38 @@ class KeyCaptureDialog(Adw.Window):
         self._hint.add_css_class("dim-label")
         box.append(self._label)
         box.append(self._hint)
+        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        # The compositor swallows its own shortcuts (Super+A opens the app grid),
+        # so those combinations never reach this window: offer a picker instead.
+        picker_hint = Gtk.Label(
+            label=T(
+                "GNOME grabs Super combinations such as Super+A before the window "
+                "sees them, so choose those here."
+            )
+        )
+        picker_hint.set_wrap(True)
+        picker_hint.add_css_class("dim-label")
+        box.append(picker_hint)
+        modifier_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        modifier_row.set_halign(Gtk.Align.CENTER)
+        self._modifier_buttons: dict[str, Gtk.ToggleButton] = {}
+        for name in MODIFIER_ORDER:
+            button = Gtk.ToggleButton(label=pretty(name))
+            modifier_row.append(button)
+            self._modifier_buttons[name] = button
+        box.append(modifier_row)
+        choice_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._key_names = sorted(KEY_CODES, key=lambda name: pretty(name).lower())
+        self._key_choice = Gtk.DropDown.new_from_strings(
+            [T("modifiers only"), *[pretty(name) for name in self._key_names]]
+        )
+        self._key_choice.set_hexpand(True)
+        use_button = Gtk.Button(label=T("Use this combination"))
+        use_button.add_css_class("suggested-action")
+        use_button.connect("clicked", self._on_use_choice)
+        choice_row.append(self._key_choice)
+        choice_row.append(use_button)
+        box.append(choice_row)
         self.set_content(box)
 
         controller = Gtk.EventControllerKey()
@@ -160,6 +198,22 @@ class KeyCaptureDialog(Adw.Window):
         self._on_captured(spec)
         self.close()
         return True
+
+    def _on_use_choice(self, *_args) -> None:
+        """Build the combination from the picker, for keys GNOME intercepts."""
+        modifiers = [
+            name for name, button in self._modifier_buttons.items()
+            if button.get_active()
+        ]
+        selected = self._key_choice.get_selected()
+        key = None if selected == 0 else self._key_names[selected - 1]
+        try:
+            spec = to_key_spec(modifiers, key)
+        except ValueError as error:
+            self._hint.set_label(str(error))
+            return
+        self._on_captured(spec)
+        self.close()
 
 
 class ConfiguratorWindow(Adw.ApplicationWindow):
@@ -330,21 +384,56 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
             tf("Pressed {keys}", keys=describe(spec)) if ok else tf("Failed: {detail}", detail=detail)
         )
 
-    def _add_gesture(self) -> None:
+    def _add_gesture(self, *_args) -> None:
+        # Connected to a GtkButton `clicked` signal, which passes the button.
         dialog = Adw.MessageDialog(transient_for=self, heading=T("Add a gesture"))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        kind = Gtk.DropDown.new_from_strings([T("Double tap"), T("Swipe")])
+        # The labels are translated; the action name is built from the internal
+        # identifiers so a Spanish UI still writes swipe_3_left. The kind is a
+        # linked row of toggle buttons, not a dropdown: a collapsed dropdown hid
+        # "Triple tap" and defaulted to an already-bound double tap.
+        kind_choices = [T("Double tap"), T("Triple tap"), T("Swipe")]
+        kind_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        kind_box.add_css_class("linked")
+        kind_buttons: list[Gtk.ToggleButton] = []
+        for index, label in enumerate(kind_choices):
+            button = Gtk.ToggleButton(label=label)
+            button.set_hexpand(True)
+            if index > 0:
+                button.set_group(kind_buttons[0])
+            kind_buttons.append(button)
+            kind_box.append(button)
+        kind_buttons[0].set_active(True)
         fingers = Gtk.SpinButton.new_with_range(1, 6, 1)
         fingers.set_value(2)
-        directions = Gtk.DropDown.new_from_strings([T("left"), T("right"), T("up"), T("down")])
-        for widget, label in (
-            (kind, T("Kind")), (fingers, T("Fingers")), (directions, T("Direction"))
-        ):
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-            row.append(Gtk.Label(label=label, xalign=0))
-            widget.set_hexpand(True)
-            row.append(widget)
-            box.append(row)
+        directions = Gtk.DropDown.new_from_strings([T(name) for name in DIRECTIONS])
+        direction_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        direction_row.append(Gtk.Label(label=T("Direction"), xalign=0))
+        directions.set_hexpand(True)
+        direction_row.append(directions)
+        kind_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        kind_row.append(Gtk.Label(label=T("Kind"), xalign=0))
+        kind_row.append(kind_box)
+        box.append(kind_row)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.append(Gtk.Label(label=T("Fingers"), xalign=0))
+        fingers.set_hexpand(True)
+        row.append(fingers)
+        box.append(row)
+        box.append(direction_row)
+
+        def selected_kind() -> str:
+            for index, button in enumerate(kind_buttons):
+                if button.get_active():
+                    return KINDS[index]
+            return KINDS[0]
+
+        def sync_direction_row(*_args):
+            direction_row.set_visible(selected_kind() == "swipe")
+
+        for button in kind_buttons:
+            button.connect("toggled", sync_direction_row)
+        sync_direction_row()
         box.set_margin_top(12)
         box.set_margin_bottom(12)
         box.set_margin_start(12)
@@ -358,11 +447,11 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
             if response != "accept":
                 return
             count = int(fingers.get_value())
-            if kind.get_selected() == 0:
-                name = f"double_tap_{count}"
-            else:
-                name = f"swipe_{count}_{directions.get_selected_item().get_string()}"
-            if name in self.settings.actions:
+            chosen = selected_kind()
+            direction = DIRECTIONS[directions.get_selected()] if chosen == "swipe" else None
+            name = gesture_name(chosen, count, direction)
+            existing = self.settings.actions.get(name)
+            if existing:
                 self._toast(tf("{title} already exists", title=gesture_title(name)))
                 return
             self.settings.actions[name] = ""
@@ -480,7 +569,10 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
         self._calibration_stop.set()
 
     def _calibration_loop(self) -> None:
-        engine = GestureEngine(Tuning(**self.settings.tuning))
+        engine = GestureEngine(
+            Tuning(**self.settings.tuning),
+            triple_taps=bound_triple_taps(self.settings.actions),
+        )
         threshold = float(self.settings.tuning.get("swipe_threshold", 0.15))
         try:
             config = Config.load(self.path if self.path.exists() else None)
@@ -615,6 +707,14 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
             entries.append(("Mouse", tf("invalid configuration: {error}", error=error)))
         for title, subtitle in entries:
             row = Adw.ActionRow(title=T(title), subtitle=subtitle)
+            if title == "Daemon":
+                # The daemon is a user service: a config edit or an update only
+                # takes effect after a restart, so give it its own button.
+                restart = Gtk.Button(label=T("Restart"))
+                restart.add_css_class("flat")
+                restart.set_tooltip_text(T("Restart mmgest.service"))
+                restart.connect("clicked", self._restart_daemon)
+                row.add_suffix(restart)
             self.status_box.add(row)
             self._status_rows.append(row)
         self.log_row.set_subtitle(service.journal_tail(service.UNIT, 15) or T("no log lines"))
@@ -624,6 +724,14 @@ class ConfiguratorWindow(Adw.ApplicationWindow):
     def _on_page_changed(self, stack, _param) -> None:
         if stack.get_visible_child_name() == "status":
             self.refresh_status()
+
+    def _restart_daemon(self, *_args) -> None:
+        ok, detail = service.restart()
+        self.refresh_status()
+        if ok:
+            self._toast(T("Daemon restarted"))
+        else:
+            self._ask(T("The daemon did not restart"), detail, lambda: None)
 
     def _on_apply(self, _button) -> None:
         try:

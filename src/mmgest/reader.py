@@ -8,6 +8,8 @@ driving the pointer while we observe.
 
 from __future__ import annotations
 
+import select
+import time
 from typing import Callable
 
 import evdev
@@ -17,6 +19,10 @@ from .config import MAGIC_MOUSE_VENDORS, Config
 from .gestures import DOWN, MOVE, UP, Gesture, GestureEngine, TouchEvent
 
 Log = Callable[[str], None]
+
+# How long the reader waits for an event before letting the engine expire a
+# pending double tap. Small enough to feel instant, large enough to stay idle.
+TICK_TIMEOUT_S = 0.05
 
 
 def _silent(_: str) -> None:
@@ -134,12 +140,17 @@ class TouchReader:
         engine: GestureEngine,
         log: Log = _silent,
         notify: Log = _silent,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self.device = device
         self.engine = engine
         self.log = log
         # Lifecycle events worth seeing in the journal without --debug.
         self.notify = notify
+        # Kernel event timestamps are not on the monotonic clock: remember their
+        # offset on every event so an idle tick can speak the engine's clock.
+        self._monotonic = monotonic
+        self._clock_offset: float | None = None
         self._slots: dict[int, _Slot] = {}
         self._slot = 0
         self._x_range = self._axis_range(ecodes.ABS_MT_POSITION_X)
@@ -168,6 +179,7 @@ class TouchReader:
         return state
 
     def handle(self, event: evdev.InputEvent) -> list[Gesture]:
+        self._clock_offset = event.timestamp() - self._monotonic()
         if event.type == ecodes.EV_ABS:
             return self._handle_abs(event)
         if event.type == ecodes.EV_SYN:
@@ -249,9 +261,34 @@ class TouchReader:
             )
         return gestures
 
+    def _tick(self) -> list[Gesture]:
+        """Let the engine expire a pending double tap while the mouse is idle."""
+        if self._clock_offset is None:
+            return []
+        return self.engine.tick(self._monotonic() + self._clock_offset)
+
+    def _dispatch(self, gestures: list[Gesture],
+                  on_gesture: Callable[[Gesture], None]) -> None:
+        for gesture in gestures:
+            self.log(f"gesture {gesture.kind} (fingers {gesture.fingers})")
+            on_gesture(gesture)
+
     def run(self, on_gesture: Callable[[Gesture], None]) -> None:
         """Block, reading events. Raises OSError when the device disappears."""
-        for event in self.device.read_loop():
-            for gesture in self.handle(event):
-                self.log(f"gesture {gesture.kind} (fingers {gesture.fingers})")
-                on_gesture(gesture)
+        while True:
+            try:
+                readable, _, _ = select.select(
+                    [self.device.fd], [], [], TICK_TIMEOUT_S
+                )
+            except (OSError, ValueError) as exc:
+                raise OSError(f"device closed while waiting for events: {exc}")
+            if not readable:
+                self._dispatch(self._tick(), on_gesture)
+                continue
+            # python-evdev returns a generator over every pending event, and
+            # raises BlockingIOError only while iterating it with nothing left.
+            try:
+                for event in self.device.read():
+                    self._dispatch(self.handle(event), on_gesture)
+            except BlockingIOError:
+                continue
