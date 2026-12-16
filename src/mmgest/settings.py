@@ -368,6 +368,19 @@ def load_settings(path: Path | None) -> Settings:
     )
 
 
+def load_or_defaults(path: Path | None) -> tuple[Settings, str | None]:
+    """Load settings, or fall back to defaults keeping the validation error.
+
+    The configurator must still open when the file is invalid: the user needs the
+    window to read the message and to fix the file or restore a backup. Returning
+    defaults keeps every page usable meanwhile.
+    """
+    try:
+        return load_settings(path), None
+    except (ValueError, OSError) as error:
+        return defaults(), str(error)
+
+
 def render(settings: Settings) -> str:
     """Write the whole documented file, so the comments never get lost."""
     lines: list[str] = [
